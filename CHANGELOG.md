@@ -129,62 +129,35 @@
 ### Appearance
 - Added **Neon blue** and **Forest** themes
 - Added **Sunset glow** and **Neon grid** static wallpapers
+## 2026-11-23 — Depth-1 gradient booster on tracked history
 
-### Relevance + tests
-- Normalise accented titles (for example, Ragnarök) before matching
-- Prevent the 2018 God of War result from being confused with God of War Ragnarök
-- Added regression coverage for the 90-day sale-signal ordering
+- New `apps/games/ml/` package: promo calendar, numeric feature rows, and a product-agnostic depth-1 gradient booster (same loop as LightGBM/XGBoost, no native dependency).
+- Deal outlook now names the next Steam/Black Friday/Boxing Day window and, when a tracked game has enough up-and-down history, fits the booster on that game only.
+- Research page notes the live scorer. Rare shocks (studio shutdowns) stay manual; the model does not invent them.
 
 ---
 
-## 2026-08-27 17:45 BST — Detail speed + presets + leaner UK
+## 2026-10-05 — Fix Celery refresh + stronger franchise guards
 
-### Performance
-- **`platform_bundle` cached 3 min** (`pb:v2`) — platform AJAX + reloads reuse data
-- Detail pool timeout **9s**; UK physical pool **8s**; HTML fetches **6s**
-- Single Game query on detail (active + launch in one hit)
-- Skip Amazon scrape when condition=`used`
-- Smaller per-store limits on focused platform views
+### Bug fix (critical)
+- **`refresh_one_game` was broken**: called `best_psn_deal` / `search_amazon_uk` without imports, so Celery track refreshes soft-failed every non-Steam source
+- Rewrote refresh to use the same **`platform_bundle`** path as the detail page (PSN, Xbox, Nintendo, Amazon, all UK locals + specialists)
+- Writes the **cheapest in-stock** snapshot per retailer; CheapShark remains optional third-party
+- Summary now counts real source hits instead of assuming only PSN+Amazon
 
-### Search UX
-- Quick presets: **Under £10 / £20 / £40**, Any price, Cheapest first
-
-### Home
-- Solid cards (already lean); keep disclaimer without heavy blur dependency in new CSS paths
+### Title matching
+- Expanded variant exclusions: Spider-Man vs Miles Morales, Horizon Zero Dawn vs Forbidden West, Assassin’s Creed entries, RDR / Elder Scrolls guards
+- Extra contaminants: telltale, unofficial, fan
+- New regression tests for Miles Morales and Horizon
 
 ```bash
 git pull
+python manage.py test apps.games.tests.test_title_match
 python manage.py runserver
 ```
 
 ---
 
-## 2026-08-25 14:35 BST — More improvements
-
-### Relevance
-- **PSN** over-fetch + `title_match` (less DLC / wrong-edition noise)
-- **Xbox** same pattern + cache key bump
-- **Amazon UK** BS4 over-fetch ×3 → title_match; used/renewed detection
-
-### UX
-- Console panel icons (PS / Xbox / Switch)
-- Search page icons + lighter solid cards
-- Click any **price** to copy (toast confirm) — include `_copy_price.js.html`
-- Health: `GET /health/?stores=1` pings CeX API + Steam lightly
-
-```bash
-git pull
-python manage.py runserver
-```
-
----
-
-## 2026-08-24 — Icons + BS4 policy + local stores
+## 2026-08-28 — UK/BS4, advanced search, graphs, and full polish
 
 See prior entries / git log.
-
----
-
-## Earlier
-
-See git log.
