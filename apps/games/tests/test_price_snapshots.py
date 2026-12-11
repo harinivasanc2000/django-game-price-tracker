@@ -1,8 +1,11 @@
 """Compact history must preserve changes while coalescing repeat refreshes."""
 
 from decimal import Decimal
+from datetime import timedelta
+from unittest.mock import patch
 
 from django.test import TestCase
+from django.utils import timezone
 
 from apps.games.models import Game, PriceRecord, Store
 from apps.games.price_snapshots import record_snapshot
@@ -26,6 +29,18 @@ class PriceSnapshotTests(TestCase):
         self.assertEqual(first.pk, second.pk)
         self.assertEqual(PriceRecord.objects.count(), 1)
 
+    def test_coalesced_snapshot_updates_last_confirmation_time(self):
+        first_check = timezone.now() - timedelta(hours=2)
+        second_check = timezone.now()
+        with patch("apps.games.price_snapshots.timezone.now", return_value=first_check):
+            first, _ = record_snapshot(game=self.game, store=self.store, price="9.99")
+        with patch("apps.games.price_snapshots.timezone.now", return_value=second_check):
+            second, created = record_snapshot(game=self.game, store=self.store, price="9.99")
+
+        self.assertFalse(created)
+        self.assertEqual(first.recorded_at, second.recorded_at)
+        self.assertEqual(second.last_checked_at, second_check)
+
     def test_changed_price_creates_a_new_history_point(self):
         record_snapshot(game=self.game, store=self.store, price="9.99")
         _, created = record_snapshot(game=self.game, store=self.store, price="7.99")
@@ -33,7 +48,7 @@ class PriceSnapshotTests(TestCase):
         self.assertEqual(PriceRecord.objects.count(), 2)
 
     def test_invalid_price_is_rejected_before_it_reaches_database(self):
-        for value in (None, "not-a-number", "NaN", "Infinity", "-1"):
+        for value in (None, "not-a-number", "NaN", "Infinity", "-1", "1e100"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 record_snapshot(game=self.game, store=self.store, price=value)
 
@@ -54,3 +69,13 @@ class PriceSnapshotTests(TestCase):
         )
 
         self.assertEqual(record.url, url)
+
+    def test_unsafe_persistent_link_scheme_is_removed(self):
+        record, _ = record_snapshot(
+            game=self.game,
+            store=self.store,
+            price="9.99",
+            url="javascript:alert(1)",
+        )
+
+        self.assertEqual(record.url, "")

@@ -43,6 +43,10 @@
     #bg-layer, #bg-canvas {
       position: fixed; inset: 0; z-index: -2; width: 100%; height: 100%; pointer-events: none;
     }
+    /* Never expose an animated canvas when the visitor requests less motion. */
+    @media (prefers-reduced-motion: reduce) {
+      #bg-canvas { display: none !important; }
+    }
     #bg-layer { z-index: -3; }
     .bg-gradient {
       background: radial-gradient(ellipse 70% 45% at 15% 30%, rgba(100,15,15,0.28), transparent 55%), #080404;
@@ -132,6 +136,19 @@
     .price-now { font-weight: 700; color: var(--accent2); cursor: pointer; }
     .price-now:hover { text-decoration: underline; }
     .price-was { text-decoration: line-through; color: var(--muted); font-size: 0.85em; margin-right: 0.35rem; }
+    .insight-panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 0.9rem; margin: 0.85rem 0;
+    }
+    .insight-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+      gap: 0.5rem; margin-top: 0.65rem;
+    }
+    .insight-card { background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 0.6rem; }
+    .insight-label { color: var(--muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .insight-value { font-size: 1.05rem; font-weight: 700; margin-top: 0.12rem; }
+    .insight-value.excellent, .insight-value.good { color: var(--good); }
+    .insight-value.caution { color: #fbbf24; }
     footer {
       margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--border);
       color: var(--muted); font-size: 0.8rem;
@@ -197,10 +214,12 @@
         <a class="ico ico-hist" href="{% url 'games:history' %}">History</a>
         <a class="ico ico-gear" href="{% url 'games:appearance' %}">Settings</a>
         {% if user.is_authenticated %}
+          <a class="ico ico-track" href="{% url 'games:library' %}">Library</a>
           <a class="ico ico-user" href="{% url 'games:profile' %}">Profile</a>
           {% if user.is_staff %}<a class="ico ico-admin" href="/admin/">Admin</a>{% endif %}
         {% else %}
           <a class="ico ico-login" href="{% url 'login' %}">Log in</a>
+          <a class="ico ico-user" href="{% url 'games:signup' %}">Sign up</a>
         {% endif %}
       </nav>
     </header>
@@ -351,6 +370,13 @@
     var animId = null;
     var mode = 'comet';
     var visible = true;
+    var motionPreference = window.matchMedia
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
+
+    function motionIsReduced() {
+      return Boolean(motionPreference && motionPreference.matches);
+    }
 
     document.addEventListener('visibilitychange', function () {
       visible = document.visibilityState === 'visible';
@@ -368,7 +394,7 @@
     }
 
     function startComet() {
-      if (!canvas || !visible) return;
+      if (!canvas || !visible || motionIsReduced()) return;
       canvas.style.display = 'block';
       var ctx = canvas.getContext('2d');
       var w, h, comets = [], last = 0;
@@ -387,7 +413,7 @@
       }
       for (var i = 0; i < 5; i++) comets.push(spawn());
       function frame(t) {
-        if (mode !== 'comet' || !visible) return;
+        if (mode !== 'comet' || !visible || motionIsReduced()) return;
         if (t - last < 50) { animId = requestAnimationFrame(frame); return; }
         last = t; ctx.clearRect(0, 0, w, h);
         for (var j = 0; j < comets.length; j++) {
@@ -407,7 +433,7 @@
     }
 
     function startStars() {
-      if (!canvas || !visible) return;
+      if (!canvas || !visible || motionIsReduced()) return;
       canvas.style.display = 'block';
       var ctx = canvas.getContext('2d');
       var w, h, stars = [], last = 0;
@@ -422,7 +448,7 @@
       }
       resize();
       function frame(t) {
-        if (mode !== 'stars' || !visible) return;
+        if (mode !== 'stars' || !visible || motionIsReduced()) return;
         if (t - last < 60) { animId = requestAnimationFrame(frame); return; }
         last = t;
         ctx.fillStyle = '#020208';
@@ -441,7 +467,7 @@
     }
 
     function startAurora() {
-      if (!canvas || !visible) return;
+      if (!canvas || !visible || motionIsReduced()) return;
       canvas.style.display = 'block';
       var ctx = canvas.getContext('2d');
       var w, h, t0 = 0;
@@ -452,7 +478,7 @@
       }
       resize();
       function frame(t) {
-        if (mode !== 'aurora' || !visible) return;
+        if (mode !== 'aurora' || !visible || motionIsReduced()) return;
         if (t - t0 < 70) { animId = requestAnimationFrame(frame); return; }
         t0 = t;
         var phase = t * 0.00025;
@@ -488,7 +514,11 @@
         if (layer) layer.style.display = 'none';
         return;
       }
-      if (wall === 'game') wall = 'comet';
+      if (wall === 'game') {
+        // Pages without game artwork fall back to comet mode consistently.
+        wall = 'comet';
+        mode = wall;
+      }
       if (wall === 'comet') { if (layer) layer.style.display = 'none'; startComet(); }
       else if (wall === 'stars') { if (layer) layer.style.display = 'none'; startStars(); }
       else if (wall === 'aurora') { if (layer) layer.style.display = 'none'; startAurora(); }
@@ -502,6 +532,19 @@
     };
 
     window.applyAppearance();
+
+    // Apply preference changes immediately without leaving a canvas loop alive.
+    if (motionPreference) {
+      var updateMotion = function () {
+        stopAnim();
+        if (!motionIsReduced() && visible) window.applyAppearance();
+      };
+      if (motionPreference.addEventListener) {
+        motionPreference.addEventListener('change', updateMotion);
+      } else if (motionPreference.addListener) {
+        motionPreference.addListener(updateMotion);
+      }
+    }
   })();
   </script>
   {% block extra_js %}{% endblock %}

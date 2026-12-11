@@ -1,6 +1,11 @@
 from django.contrib import admin
 from django.core.cache import cache
-from .cache_keys import HOME_CARDS, SITE_SETTINGS, TRACKED_DRAWER
+from .cache_keys import (
+    HOME_CARDS,
+    HOME_PLATFORM_CARD_KEYS,
+    SITE_SETTINGS,
+    TRACKED_DRAWER,
+)
 from .models import (
     Game,
     Store,
@@ -10,6 +15,7 @@ from .models import (
     AdminChangeLog,
     Watch,
     PriceAlert,
+    OwnedGame,
 )
 
 
@@ -47,7 +53,7 @@ class GameAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
         # Admin edits can change both navigation cards and seasonal ranking.
-        cache.delete_many([TRACKED_DRAWER, HOME_CARDS])
+        cache.delete_many([TRACKED_DRAWER, HOME_CARDS, *HOME_PLATFORM_CARD_KEYS])
         AdminChangeLog.objects.create(
             actor=getattr(request.user, "username", "admin") or "admin",
             action="game_save" if change else "game_create",
@@ -59,7 +65,7 @@ class GameAdmin(admin.ModelAdmin):
 class PriceRecordAdmin(admin.ModelAdmin):
     list_display = (
         "game", "store", "price", "original_price", "currency",
-        "is_physical", "is_used", "in_stock", "recorded_at",
+        "is_physical", "is_used", "in_stock", "recorded_at", "last_checked_at",
     )
     list_filter = ("store", "is_physical", "is_used", "currency", "in_stock")
     search_fields = ("game__title", "store__name")
@@ -84,6 +90,17 @@ class PriceAlertAdmin(admin.ModelAdmin):
     search_fields = ("watch__user__username", "watch__game__title", "store")
     date_hierarchy = "created_at"
     list_select_related = ("watch__user", "watch__game")
+
+
+@admin.register(OwnedGame)
+class OwnedGameAdmin(admin.ModelAdmin):
+    list_display = (
+        "title", "platform", "user", "purchase_price", "retailer", "location", "completed"
+    )
+    list_filter = ("platform", "completed", "retailer")
+    search_fields = ("title", "user__username", "retailer", "location")
+    raw_id_fields = ("user",)
+    list_select_related = ("user",)
 
 
 @admin.register(BrowseHistory)

@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 from django.utils.text import slugify
 
 
@@ -94,6 +95,9 @@ class PriceRecord(models.Model):
     condition = models.CharField(max_length=50, blank=True)
     in_stock = models.BooleanField(default=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
+    # Unchanged checks update this field in place. ``recorded_at`` remains the
+    # historical event time, while this timestamp powers honest freshness UI.
+    last_checked_at = models.DateTimeField(default=timezone.now)
     notes = models.CharField(max_length=255, blank=True)
 
     class Meta:
@@ -135,6 +139,48 @@ class Watch(models.Model):
 
     def __str__(self):
         return f"{self.user.username} -> {self.game.title}"
+
+
+class OwnedGame(models.Model):
+    """A private, user-maintained record of a game already purchased."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="owned_games"
+    )
+    title = models.CharField(max_length=255)
+    platform = models.CharField(
+        max_length=20, choices=Game.Platform.choices, default=Game.Platform.PS4
+    )
+    purchase_price = models.DecimalField(max_digits=10, decimal_places=2)
+    currency = models.CharField(max_length=3, default="GBP")
+    retailer = models.CharField(max_length=120, blank=True)
+    location = models.CharField(max_length=120, blank=True)
+    purchased_on = models.DateField(null=True, blank=True)
+    completed = models.BooleanField(default=False)
+    notes = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["completed", "-purchased_on", "title"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "title", "platform"], name="unique_user_owned_game"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(purchase_price__gte=0),
+                name="owned_game_price_nonnegative",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["user", "platform", "completed"],
+                name="games_owned_user_id_00d38e_idx",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} owns {self.title} ({self.platform})"
 
 
 class PriceAlert(models.Model):
