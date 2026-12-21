@@ -1,4 +1,8 @@
-"""Known promo windows. Dates are public retail calendars, not learned."""
+"""Known promo windows. Dates are public retail calendars, not learned.
+
+Refreshed 2026-12-21. Windows are approximate public sale periods, not
+official Steam announcements.
+"""
 
 from __future__ import annotations
 
@@ -17,7 +21,13 @@ GAME_PROMOS: tuple[tuple[date, date, str], ...] = (
     (date(2026, 12, 22), date(2027, 1, 5), "Steam Winter Sale"),
     (date(2026, 12, 26), date(2027, 1, 2), "Boxing Day sales"),
     (date(2027, 6, 24), date(2027, 7, 8), "Steam Summer Sale"),
+    (date(2027, 10, 12), date(2027, 10, 13), "Amazon Prime Big Deal Days"),
     (date(2027, 11, 26), date(2027, 11, 30), "Black Friday"),
+    (date(2027, 12, 22), date(2028, 1, 5), "Steam Winter Sale"),
+    (date(2027, 12, 26), date(2028, 1, 2), "Boxing Day sales"),
+    (date(2028, 6, 22), date(2028, 7, 6), "Steam Summer Sale"),
+    (date(2028, 11, 24), date(2028, 11, 28), "Black Friday"),
+    (date(2028, 12, 21), date(2029, 1, 4), "Steam Winter Sale"),
 )
 
 
