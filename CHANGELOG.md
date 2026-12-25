@@ -40,61 +40,80 @@ Offline **Data Science Price Tracker** path for structured CeX console prices, s
 
 ## 2026-09-05 — Experimental home-feed follow-up
 
-See full history in repository history if this section was abbreviated in transit; older entries remain below in date order.
+- Refined experimental home-feed behaviour and polish following the 2026-09-02 platform feeds work
 
 ## 2026-09-02 — Dynamic platform home feeds and motion polish
 
-- Dynamic PC/PS4/PS5/Xbox/Switch UK deal feeds with `?platform=` deep links
-- Motion polish and accessibility (`prefers-reduced-motion`)
+- Dynamic PC/PS4/PS5/Xbox/Switch UK deal feeds (`?platform=ps4` works without JavaScript)
+- Cached `/api/home-deals/` HTML fragment for the platform selector
+- Motion polish with `IntersectionObserver`, passive events, and `prefers-reduced-motion` respect
 
 ## 2026-09-02 — Price insights, smarter watches, and focused exports
 
-- Recorded-price insight from daily market lows
-- Smarter watches and focused export endpoints
+- Recorded-price insight from bounded daily market-low observations
+- Smarter watches with inline target edits and £0 free-game alerts
+- Focused export endpoints for tracked offers and training CSV
 
 ## 2026-08-31 — Small reliability follow-up
 
-- Reliability and cache soft-fail improvements
+- Reliability and cache soft-fail improvements across retailer clients
 
 ## 2026-08-30 — Cross-platform history, fixed resource ceilings, and correctness pass
 
 ### Compact all-platform price history
 - Cross-platform history coalescing and stock-aware current offers
+- Expired unconfirmed quotes from current deal cards after seven days while retaining append-only history for charts
 
 ### Low-resource / fast-result architecture
-- Bounded local memory cache, SQLite WAL, reduced home cold-start fan-out
+- Bounded the local memory cache at 800 entries, retained short blocked-result TTLs, and enabled SQLite WAL, normal synchronisation, persistent connections, and `BEGIN IMMEDIATE` writes
+- Reduced home cold-start fan-out, reused bundle/client caches across pages and background refreshes, and kept Redis/PostgreSQL optional so the default local install remains zero-service
+- Raised the supported Django floor to 5.1 for the SQLite transaction settings and consolidated Beat configuration so the environment-controlled 12-hour sweep cannot be overwritten during Celery startup
 
 ### Deals, filters, graphs, and safety
-- Sequel title matching, sold-out filtering, graph time axis, autocomplete races
+- Required numeric and Roman-numeral title markers, fixing RDR 2, Resident Evil 4, Football Manager 2024, Cyberpunk 2077, and Final Fantasy VII matching their base/other entries
+- Fixed reversed platform price bounds, invalid conditions/platforms/countries, bounded numeric inputs, unknown/free rows outside an active band, and persistent non-HTTP retailer/news URLs
+- Removed explicitly sold-out rows from top picks, alerts, current comparison offers, and best/average chart series
+- Preserved periodic confirmations during flat-price graph compaction and changed Chart.js to real elapsed-time spacing on a linear epoch axis
+- Replaced partial platform AJAX updates with cached full filtered navigation so official panels, links, source counts, top pick, and graph update atomically
+- Made autocomplete abort/version stale requests, reset keyboard state, refresh platform links, and expose combobox/listbox semantics; added tracked-drawer modal focus management
 
 ### Documentation and regression coverage
-- Source/API docs, CeX API-first notes, deterministic regressions
+- Corrected UK source/API descriptions, Steam/PSN-only full-game filtering, CeX API-first behavior, current environment variables, and platform navigation documentation
+- Added deterministic regressions for cross-platform history/coalescing/stock changes, cache single-flight, sequel matching, latest current offers, graph freshness/time data, malformed filters, unsafe links, autocomplete races, and drawer accessibility
 
 ## 2026-08-28 — UK/BS4, advanced search, graphs, and full polish
 
 ### UK stores + BeautifulSoup
-- Expanded automatic UK physical searches; soft-fail browser links; BS4 accuracy improvements
+- Expanded automatic UK physical searches from 7 to **11 sources**: CeX, MusicMagpie, eBay UK, GAME, Argos, Currys, Smyths, The Game Collection, Hit, ShopTo, and SimplyGames; Amazon UK remains a separate best-effort source
+- Wired every new specialist through the detail page, platform JSON API, AJAX platform switching, current-offer summary, cheapest-local ranking, and price graph
+- Added a grouped **32-destination** all-platform directory covering official stores, PC retailers/comparison sites, UK shops, used sellers, marketplaces, and link-only social/classified searches
+- Hardened public HTML fetching with thread-local pooled sessions, bounded responses/timeouts, block-page detection, gzip-safe headers, and soft-fail browser links
+- Improved BS4 accuracy with recursive JSON-LD Product/ItemList parsing, direct product-link host allowlists, stock-aware deduplication, finite ratings/prices, and current-price detection that rejects years, RRP/“was” values, instalments, and foreign currency
 
 ### Search + filtering
-- Paid/free, discount, condition, platform filters and multi-objective smart value sort
+- Added paid/free availability, verified minimum discount, new/used UK-link condition, full-games-only filtering, PS4/PS5 metadata filtering, and selectable 5/10/16 results per platform
+- Added title-match, smart-value, price up/down, discount, cash-saving, and accent-insensitive name sorts across **all** platform buckets
+- Smart value uses a relevance-dominant multi-objective score with discount/cash-saving evidence and logarithmic price dampening; unknown, NaN, and infinite prices always sort last
+- Fixed max-price searches retaining unknown rows, descending price putting unknown rows first, invalid/reversed bounds, duplicate results, and control-character query joining
+- Rebuilt remote autocomplete rows with DOM text nodes instead of `innerHTML`
 
 ### Graphs
-- Chart.js elapsed-time axis and seller colour series
+- Chart.js elapsed-time axis and seller colour series beyond 12 stores
 
 ### Price correctness + performance
-- Concurrency budgets and soft-fail without thread multiplication
+- Hard concurrency budget: three process-wide pools cap page, bundle, and UK work; one blocked retailer soft-fails without multiplying threads per request
 
 ### Runability + documentation + tests
 - `run.sh`, DEVELOPER.md, SOURCES.md, regression suite
 
 ## 2026-11-23 — Depth-1 gradient booster on tracked history
 
-- Depth-1 gradient booster on tracked price history
+- Depth-1 gradient booster on tracked price history for insight surfaces
 
 ## 2026-10-05 — Fix Celery refresh + stronger franchise guards
 
 ### Bug fix (critical)
-- Celery refresh reliability
+- Celery refresh reliability so the 12-hour schedule cannot be overwritten during startup
 
 ### Title matching
-- Stronger franchise / sequel guards
+- Stronger franchise / sequel guards for numbered and Roman-numeral titles
