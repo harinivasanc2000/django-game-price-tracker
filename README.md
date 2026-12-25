@@ -4,6 +4,15 @@ A UK-first Django app for finding public game prices, comparing stores, viewing 
 
 This is a comparison tool, not a store. Prices can change or be blocked by a retailer, so confirm the edition, platform, region, condition, delivery cost, and final price on the seller's page.
 
+| Doc | Purpose |
+|-----|---------|
+| **[CHANGELOG.md](CHANGELOG.md)** | Newest-first implementation notes (always prepend; never overwrite) |
+| **[DEVELOPER.md](DEVELOPER.md)** | File map, request flows, extension contracts, tests |
+| **[SOURCES.md](SOURCES.md)** | Retailer / API policy and soft-fail behaviour |
+| **[Data Science Price Tracker/](Data%20Science%20Price%20Tracker/)** | Offline CeX console snapshots for ML / time-series training |
+
+---
+
 ## Quick start
 
 ```bash
@@ -32,6 +41,8 @@ Copy `.env.example` to `.env` if you want local overrides. Redis/Celery is optio
 celery -A config worker --beat --loglevel=INFO --concurrency=2
 ```
 
+---
+
 ## Main pages
 
 | URL | Purpose |
@@ -50,35 +61,85 @@ celery -A config worker --beat --loglevel=INFO --concurrency=2
 | `/export/tracked.json` | Current per-store offers for tracked games |
 | `/export/training.csv` | Historical price snapshots for offline analysis |
 | `/export/game/<slug>/prices.csv` | Bounded streaming history for one tracked game |
-| `/health/` | Database/cache health (`?stores=1` adds shallow store checks) |
+
+---
 
 ## Search and UK coverage
 
-Search supports:
+Search fans out across official digital storefronts first (Steam, PSN, Xbox, Nintendo), then UK physical / used sources. Unofficial or blocked endpoints **soft-fail**: the UI keeps a public search URL so the pipeline never hard-crashes on one retailer.
 
-- All platforms, PC, PS4, PS5, Xbox, or Switch.
-- Minimum/maximum GBP, paid/free availability, minimum verified discount, and new/used UK-link condition.
-- Steam/PSN full-games filtering, PS4/PS5 metadata checks, and 5/10/16 results per platform.
-- Relevance, strict title match, smart value, price, discount, cash saving, and name sorting.
-- Quick presets for free games, common price ceilings, 25%+ discounts, and cheapest first.
+Typical UK sources include CeX, MusicMagpie, eBay UK, GAME, Argos, Currys, Smyths, and specialist shops. Detail panels prefer **official → physical → third-party**. See [SOURCES.md](SOURCES.md) for the full policy.
 
-The 11-source UK bundle uses CeX's unofficial JSON endpoint first with a public BS4 fallback; MusicMagpie, eBay UK, GAME, Argos, Currys, Smyths, The Game Collection, Hit, ShopTo, and SimplyGames use public HTML. Amazon UK is attempted separately. Every source soft-fails to a clickable search link when a site blocks automated access.
+---
 
-The home console feed combines fresh tracked snapshots with small public sale-page feeds: PSNDeal GB for PS4/PS5, the official Xbox UK sales page, and NTPrices for Switch. PSNDeal and NTPrices are independent price trackers, not platform stores. Their cards open the tracker page; an official platform browse link remains available when parsing is blocked or markup changes.
+## Data Science Price Tracker (CeX daily snapshots)
 
-The all-platform directory currently exposes 32 encoded destinations: official platform stores, authorised PC sellers, comparison services, UK retail, used shops, marketplaces, and social/classified fallbacks. Facebook Marketplace, Gumtree, Vinted, and similar services are link-only; the app does not log in or collect seller personal information.
+Offline companion under [`Data Science Price Tracker/`](Data%20Science%20Price%20Tracker/) for collecting **structured console prices** from CeX and building day-over-day history for model training. This path is separate from the live Django request cycle so experiments do not slow the web app.
+
+### Files
+
+| Path | Role |
+|------|------|
+| [`cex_collect.py`](Data%20Science%20Price%20Tracker/cex_collect.py) | Collector module: Algolia search, console filter, stamp, save, price deltas |
+| [`Webscrapping.ipynb`](Data%20Science%20Price%20Tracker/Webscrapping.ipynb) | Thin notebook that imports `cex_collect` and runs a full snapshot |
+| [`cex_products.csv`](Data%20Science%20Price%20Tracker/cex_products.csv) | Append-safe history (one row per product per day when using dedupe) |
+
+### Design (time-series friendly)
+
+- **Public API only** for CeX: `POST https://search.webuy.io/1/indexes/*/queries` (index `prod_cex_uk`) — no login, no credentials.
+- Every run stamps rows with:
+  - `scrape_date` — calendar day (`YYYY-MM-DD`) for daily grouping
+  - `scraped_at` — full ISO timestamp of the run
+  - `run_id` — short id shared by all rows from that run
+- Stable product key: **`box_id`**
+- **`append_deduped`** keeps one row per `(box_id, scrape_date)` (recommended for training)
+- **`price_changes()`** computes day-over-day `sell_price` deltas for QA and features
+
+### Quick run
+
+```bash
+cd "Data Science Price Tracker"
+python cex_collect.py
+# or open Webscrapping.ipynb and run all cells
+```
+
+```python
+from cex_collect import collect_and_save, load_history, price_changes
+
+hist = collect_and_save()                 # collect + stamp + save
+ch = price_changes(load_history())        # rows where price moved
+```
+
+### Training columns
+
+| Column | Source | Why keep it |
+|--------|--------|-------------|
+| `box_id` | CeX `boxId` | Unique product key |
+| `title` | `boxName` | Display / text features |
+| `sell_price` | `sellPrice` | Primary price signal |
+| `previous_price` | `previousPrice` | CeX “was £X” signal |
+| `cash_price` | `cashPriceCalculated` | Trade-in cash |
+| `exchange_price` | `exchangePriceCalculated` | Voucher value |
+| `category` | `categoryFriendlyName` | Console vs games filter |
+| `super_category` | `superCatFriendlyName` | High-level group |
+| `rating` | `rating` | Quality signal |
+| `in_stock_online` | `inStockOnline` | Availability |
+| `url` | built from `boxId` | Link back to CeX |
+| `scrape_date` | run day | Time-series axis |
+| `scraped_at` | run timestamp | Exact collection time |
+| `run_id` | per-run uuid prefix | Batch traceability |
+
+Amazon / Currys / eBay have **no free public product-search API** without credentials; the live Django app soft-fails them with public search URLs. The DS notebook currently focuses on CeX as the clean structured source.
+
+Changelog entry: [2026-12-25 — CeX daily snapshot collector](CHANGELOG.md#2026-12-25--cex-daily-snapshot-collector-for-training).
+
+---
 
 ## Techniques used
 
-- **Strict title matching:** Unicode/accent normalisation, whole-word coverage, mandatory numeric/Roman sequel markers, subtitle discriminators, and contaminant rejection prevent accessories, DLC, and nearby franchise entries from being treated as the requested game.
-- **Smart-value ranking:** `160 × title match + 0.35 × discount + 0.12 × capped cash saving − 2 × ln(1 + price)`. Relevance deliberately dominates a suspiciously cheap loose match; unknown/NaN/infinite prices sort last.
-- **Reusable raw search cache:** canonical NFKC queries and fixed-length BLAKE2 keys let price/filter/sort changes reuse one four-platform result bundle; single-flight locks collapse simultaneous misses into one producer.
-- **Defensive BS4 parsing:** bounded thread-local sessions, JSON-LD traversal, current-price detection, GBP/finite-number validation, host-allowlisted URLs, stock-aware deduplication, and card fallbacks.
-- **Low-resource platform feeds:** one capped, parsed payload is cached per console provider family; PS4 and PS5 share a single PlayStation-page request, simultaneous misses are collapsed, and separate home keys prevent one platform's cards leaking into another.
-- **Current-offer SQL:** correlated subqueries select the newest row for every `(game, store)` pair in one query, avoiding N+1 lookups; quotes expire from current-deal surfaces after seven days without a confirmed check.
-- **All-store compact history:** one refresh stores the best validated Steam, PSN, Xbox, Nintendo, Amazon, UK-retailer, and bounded per-retailer CheapShark offer. Price/stock/URL/condition changes are immediate; unchanged checks update `last_checked_at` in place and add a graph checkpoint only after 72 hours.
-- **Platform-isolated refresh:** every catalogue game passes its platform to the store bundle; Steam and CheapShark run only for PC, while PSN/Xbox/Nintendo rows are retained only for their matching console.
-- **Aligned graph algorithm:** independently sampled sellers share a real-time-spaced event timeline; quotes carry forward for at most seven days, observed checks remain marked, and fresh best/average lines are calculated in GBP.
+- **Official-first fan-out:** Steam, PSN, Xbox, and Nintendo clients run first; UK physical / used sources follow with soft-fail.
+- **Soft-fail architecture:** a blocked or empty retailer returns a usable payload with `search_url` instead of raising and breaking the page.
+- **Append-only price history:** market quotes are recorded for charts and exports; personal library purchases stay separate so they cannot distort graphs or alerts.
 - **Recorded-price insight:** the existing bounded graph payload is reduced to one market-low observation per local day, then used for its lowest shown value, median, 30-day sample low, confidence level, and plain-language verdict without another query.
 - **Hard concurrency budget:** three process-wide pools cap page, bundle, and UK work at 17 lazy threads by default. Deadlines cancel queued work, while one blocked retailer soft-fails without multiplying threads per request.
 
@@ -88,16 +149,30 @@ The signed-in library keeps personal purchases separate from market price histor
 
 Home transitions use browser-native scrolling, `IntersectionObserver`, passive events, and animation-frame throttling rather than a UI framework. Mobile cards use horizontal scroll snapping, and `prefers-reduced-motion` disables reveals, smooth scrolling, progress animation, and animated wallpapers.
 
+---
+
 ## Low-resource deployment
 
 SQLite stays the zero-service default and uses WAL, normal synchronisation, persistent connections, and immediate write transactions. The local cache is capped at 800 entries. For multiple web workers, set `DATABASE_URL` to PostgreSQL and `CACHE_BACKEND`/`CACHE_LOCATION` to Django's Redis cache; the required drivers are already in `requirements.txt`. Worker and cache limits are documented in `.env.example` and can be lowered on a small machine.
+
+---
 
 ## Data-source policy
 
 Public APIs are preferred. BS4 clients read public product-search fields only and use caching, short limits, and graceful fallbacks. Keyshops and open marketplaces are risk-labelled; no price is a guarantee or endorsement. See [SOURCES.md](SOURCES.md).
 
+For the offline CeX training path, only the public Algolia search endpoint is used (no credentials). See [Data Science Price Tracker](Data%20Science%20Price%20Tracker/).
+
+---
+
 ## Developer documentation
 
-Read [DEVELOPER.md](DEVELOPER.md) for the file map, request flows, extension contracts, and test commands. See [CHANGELOG.md](CHANGELOG.md) for newest-first implementation notes.
+| Resource | Link |
+|----------|------|
+| Implementation history (newest first) | [CHANGELOG.md](CHANGELOG.md) |
+| File map, flows, tests | [DEVELOPER.md](DEVELOPER.md) |
+| Retailer / API policy | [SOURCES.md](SOURCES.md) |
+| CeX snapshot collector | [`cex_collect.py`](Data%20Science%20Price%20Tracker/cex_collect.py) |
+| DS notebook | [`Webscrapping.ipynb`](Data%20Science%20Price%20Tracker/Webscrapping.ipynb) |
 
 Stack: Django 5.1+, SQLite or PostgreSQL, requests, BeautifulSoup/lxml, optional Celery/Redis, Django templates, and Chart.js.
