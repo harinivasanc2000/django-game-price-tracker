@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Console lab · CeX{% endblock %}
+{% block content %}
+<div style="max-width:52rem;margin:0 auto;padding:1rem;">
+  <p style="color:var(--muted);font-size:0.85rem;">Experimental · django branch</p>
+  <h1 style="font-size:1.4rem;margin:0.2rem 0 0.4rem;">Console prices from CeX</h1>
+  <p style="color:var(--muted);font-size:0.9rem;">Cheapest in-stock used copy returned by the public CeX search. Empty bars mean the request was blocked or nothing matched.</p>
+  <div style="background:rgba(18,8,8,0.88);border:1px solid var(--border);border-radius:14px;padding:0.8rem;margin:0.8rem 0;">
+    <canvas id="cexChart" height="140"></canvas>
+  </div>
+  {% for row in rows %}
+  <section style="margin-bottom:0.8rem;">
+    <h2 style="font-size:1rem;margin:0;">{{ row.title }} <span style="color:var(--muted);">{{ row.platform|upper }}</span></h2>
+    <p style="font-size:0.85rem;color:var(--muted);">
+      {% if row.cheapest %}£{{ row.cheapest|floatformat:2 }} cheapest · {{ row.count }} matches{% else %}No priced match{% endif %}
+      · <a href="{{ row.search_url }}">Open CeX search</a>
+    </p>
+  </section>
+  {% endfor %}
+</div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+{{ chart_labels|json_script:"cex-labels" }}
+{{ chart_prices|json_script:"cex-prices" }}
+<script>
+(function () {
+  var labels = JSON.parse(document.getElementById("cex-labels").textContent);
+  var prices = JSON.parse(document.getElementById("cex-prices").textContent);
+  var canvas = document.getElementById("cexChart");
+  if (!canvas || !window.Chart) return;
+  new Chart(canvas, {
+    type: "bar",
+    data: {
+      labels: labels,
+      datasets: [{ label: "Cheapest CeX £", data: prices, backgroundColor: "#e85d4c" }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { callback: function (v) { return "£" + v; } } } }
+    }
+  });
+})();
+</script>
+{% endblock %}
