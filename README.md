@@ -81,7 +81,7 @@ Offline companion under [`Data Science Price Tracker/`](Data%20Science%20Price%2
 | Path | Role |
 |------|------|
 | [`cex_collect.py`](Data%20Science%20Price%20Tracker/cex_collect.py) | Collector module: Algolia search, console filter, stamp, save, price deltas |
-| [`Webscrapping.ipynb`](Data%20Science%20Price%20Tracker/Webscrapping.ipynb) | Thin notebook that imports `cex_collect` and runs a full snapshot |
+| [`Webscrapping.ipynb`](Data%20Science%20Price%20Tracker/Webscrapping.ipynb) | Self-contained daily notebook (search → stamp → CSV → price delta). Run this |
 | [`cex_products.csv`](Data%20Science%20Price%20Tracker/cex_products.csv) | Append-safe history (one row per product per day when using dedupe) |
 
 ### Design (time-series friendly)
@@ -99,16 +99,12 @@ Offline companion under [`Data Science Price Tracker/`](Data%20Science%20Price%2
 
 ```bash
 cd "Data Science Price Tracker"
+# open Webscrapping.ipynb and run all cells (once per day)
+# optional module, not required by the notebook:
 python cex_collect.py
-# or open Webscrapping.ipynb and run all cells
 ```
 
-```python
-from cex_collect import collect_and_save, load_history, price_changes
-
-hist = collect_and_save()                 # collect + stamp + save
-ch = price_changes(load_history())        # rows where price moved
-```
+The notebook is the source of truth for collection. `cex_collect.py` remains as a reusable module if you want the same flow from a script.
 
 ### Training columns
 
@@ -131,7 +127,11 @@ ch = price_changes(load_history())        # rows where price moved
 
 Amazon / Currys / eBay have **no free public product-search API** without credentials; the live Django app soft-fails them with public search URLs. The DS notebook currently focuses on CeX as the clean structured source.
 
-Changelog entry: [2026-12-25 — CeX daily snapshot collector](CHANGELOG.md#2026-12-25--cex-daily-snapshot-collector-for-training).
+Changelog:
+
+- [2027-01-01 — Polished CeX notebook](CHANGELOG.md#2027-01-01--polished-cex-notebook)
+- [2026-12-25 — CeX daily snapshot collector](CHANGELOG.md#2026-12-25--cex-daily-snapshot-collector-for-training)
+
 
 ---
 
