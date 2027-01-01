@@ -74,66 +74,77 @@ Typical UK sources include CeX, MusicMagpie, eBay UK, GAME, Argos, Currys, Smyth
 
 ## Data Science Price Tracker (CeX daily snapshots)
 
-Offline companion under [`Data Science Price Tracker/`](Data%20Science%20Price%20Tracker/) for collecting **structured console prices** from CeX and building day-over-day history for model training. This path is separate from the live Django request cycle so experiments do not slow the web app.
+Offline companion under [`Data Science Price Tracker/`](Data%20Science%20Price%20Tracker/). It stores **one row per console per calendar day** so later training can see price changes. It does not run inside a Django request.
 
-### Files
+### Files that exist now
 
 | Path | Role |
 |------|------|
-| [`cex_collect.py`](Data%20Science%20Price%20Tracker/cex_collect.py) | Collector module: Algolia search, console filter, stamp, save, price deltas |
-| [`Webscrapping.ipynb`](Data%20Science%20Price%20Tracker/Webscrapping.ipynb) | Self-contained daily notebook (search → stamp → CSV → price delta). Run this |
-| [`cex_products.csv`](Data%20Science%20Price%20Tracker/cex_products.csv) | Append-safe history (one row per product per day when using dedupe) |
+| [`Webscrapping.ipynb`](Data%20Science%20Price%20Tracker/Webscrapping.ipynb) | The only collector. Run all cells once per day. |
+| [`cex_products.csv`](Data%20Science%20Price%20Tracker/cex_products.csv) | Growing history. Not replaced per day. |
+| [`Readme.rtf`](Data%20Science%20Price%20Tracker/Readme.rtf) | Original goal notes (scrape, clean, model, scale). Not executable. |
 
-### Design (time-series friendly)
+`cex_collect.py` was removed on 2026-12-25 in commit `fd2dc44`. Do not run it. The live Django client [`apps/games/clients/cex.py`](apps/games/clients/cex.py) is a different file and is still in the app.
 
-- **Public API only** for CeX: `POST https://search.webuy.io/1/indexes/*/queries` (index `prod_cex_uk`) — no login, no credentials.
-- Every run stamps rows with:
-  - `scrape_date` — calendar day (`YYYY-MM-DD`) for daily grouping
-  - `scraped_at` — full ISO timestamp of the run
-  - `run_id` — short id shared by all rows from that run
-- Stable product key: **`box_id`**
-- **`append_deduped`** keeps one row per `(box_id, scrape_date)` (recommended for training)
-- **`price_changes()`** computes day-over-day `sell_price` deltas for QA and features
+### What one daily run does
+
+1. `POST https://search.webuy.io/1/indexes/*/queries` with index `prod_cex_uk`. No login.
+2. Search six console terms, pages 0–3, 100 hits per page.
+3. Keep a hit only if `category` contains `console`.
+4. Drop duplicate `box_id`s inside that run.
+5. Stamp every kept row with the same `scrape_date`, `scraped_at`, and `run_id`.
+6. Read `cex_products.csv` if it exists, append today's rows, then keep the latest row for each `(box_id, scrape_date)`.
+7. `price_delta` is this row's `sell_price` minus the previous saved `sell_price` for the same `box_id`. It is computed when you run the last cell. It is not a column stored in the CSV.
+
+An empty run does not rewrite the CSV. Running twice on the same calendar day replaces that day's row for each `box_id`. Older dates stay.
 
 ### Quick run
 
 ```bash
 cd "Data Science Price Tracker"
-# open Webscrapping.ipynb and run all cells (once per day)
-# optional module, not required by the notebook:
-python cex_collect.py
+# open Webscrapping.ipynb and run every cell, once per day
 ```
 
-The notebook is the source of truth for collection. `cex_collect.py` remains as a reusable module if you want the same flow from a script.
+### Columns in cex_products.csv
 
-### Training columns
+| Column | Comes from | Use |
+|--------|------------|-----|
+| `box_id` | CeX `boxId` | Same physical listing across days |
+| `title` | `boxName` | Name, storage, boxed/unboxed text |
+| `sell_price` | `sellPrice` | Price you pay CeX. This is the training target |
+| `previous_price` | `previousPrice` | CeX's own "was" price, not our history |
+| `cash_price` | `cashPriceCalculated` | What CeX pays in cash |
+| `exchange_price` | `exchangePriceCalculated` | What CeX pays in voucher |
+| `category` | `categoryFriendlyName` | Filter, for example Playstation 4 Consoles |
+| `super_category` | `superCatFriendlyName` | Gaming or Computing |
+| `rating` | `rating` | Listing rating |
+| `in_stock_online` | `inStockOnline` | True/False that day |
+| `url` | built from `boxId` | Link back to the product |
+| `scrape_date` | notebook clock, `YYYY-MM-DD` | Day axis. Missing on 499 older rows |
+| `scraped_at` | notebook clock, ISO | Exact run time |
+| `run_id` | 8-char id | All rows from one notebook run share it |
 
-| Column | Source | Why keep it |
-|--------|--------|-------------|
-| `box_id` | CeX `boxId` | Unique product key |
-| `title` | `boxName` | Display / text features |
-| `sell_price` | `sellPrice` | Primary price signal |
-| `previous_price` | `previousPrice` | CeX “was £X” signal |
-| `cash_price` | `cashPriceCalculated` | Trade-in cash |
-| `exchange_price` | `exchangePriceCalculated` | Voucher value |
-| `category` | `categoryFriendlyName` | Console vs games filter |
-| `super_category` | `superCatFriendlyName` | High-level group |
-| `rating` | `rating` | Quality signal |
-| `in_stock_online` | `inStockOnline` | Availability |
-| `url` | built from `boxId` | Link back to CeX |
-| `scrape_date` | run day | Time-series axis |
-| `scraped_at` | run timestamp | Exact collection time |
-| `run_id` | per-run uuid prefix | Batch traceability |
+### History on main after commit 244a18d
 
-Amazon / Currys / eBay have **no free public product-search API** without credentials; the live Django app soft-fails them with public search URLs. The DS notebook currently focuses on CeX as the clean structured source.
+| Day | Rows | `run_id` |
+|-----|------|----------|
+| 2026-12-11 | 100 | blank. Day taken from `scraped_at` |
+| 2026-12-25 | 445 | `4672e4c4` |
+| 2026-12-25 | 368 | blank `scrape_date`, `scraped_at` is that day |
+| 2026-12-26 | 445 | `93b20e02` |
+| 2026-12-28 | 445 | `d126acf6` |
+| 2027-01-01 | 368 | `a3351e27` |
+| no usable day | 31 | `scrape_date` and `scraped_at` both blank |
+
+2,202 rows, 14 columns, 0 rows deleted by the 2027-01-01 append. Across boxes that appear on more than one day, **`sell_price` has not changed yet** (0 of 545 dated boxes). Stock and cash/exchange have moved for a small number of boxes. There is not yet a sell-price-change label to train.
+
+Amazon, Currys, and eBay are not collected here. The Django app still soft-fails those sources.
 
 Changelog:
 
+- [2027-01-01 — What is actually in the repo](CHANGELOG.md#2027-01-01--what-is-actually-in-the-repo)
 - [2027-01-01 — Polished CeX notebook](CHANGELOG.md#2027-01-01--polished-cex-notebook)
 - [2026-12-25 — CeX daily snapshot collector](CHANGELOG.md#2026-12-25--cex-daily-snapshot-collector-for-training)
-
-
----
 
 ## Techniques used
 
@@ -172,7 +183,6 @@ For the offline CeX training path, only the public Algolia search endpoint is us
 | Implementation history (newest first) | [CHANGELOG.md](CHANGELOG.md) |
 | File map, flows, tests | [DEVELOPER.md](DEVELOPER.md) |
 | Retailer / API policy | [SOURCES.md](SOURCES.md) |
-| CeX snapshot collector | [`cex_collect.py`](Data%20Science%20Price%20Tracker/cex_collect.py) |
-| DS notebook | [`Webscrapping.ipynb`](Data%20Science%20Price%20Tracker/Webscrapping.ipynb) |
+| CeX daily collector | [`Webscrapping.ipynb`](Data%20Science%20Price%20Tracker/Webscrapping.ipynb) |
 
 Stack: Django 5.1+, SQLite or PostgreSQL, requests, BeautifulSoup/lxml, optional Celery/Redis, Django templates, and Chart.js.
