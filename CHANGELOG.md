@@ -4,6 +4,31 @@
 
 ---
 
+## 2027-01-01 — Polished CeX notebook
+
+Self-contained rewrite of [`Data Science Price Tracker/Webscrapping.ipynb`](Data%20Science%20Price%20Tracker/Webscrapping.ipynb). Same daily panel; easier to run and explain. Does not replace [`cex_collect.py`](Data%20Science%20Price%20Tracker/cex_collect.py).
+
+### Changed
+- Notebook is no longer a thin wrapper. It owns search, extract, stamp, save, and price-delta cells
+- Numbered sections: packages, endpoints, search, collect, preview, stamp/save, price changes
+- `search_term` soft-fails on network errors, non-200, and bad JSON (`verbose=False` in the daily loop)
+- In-run dedupe on `box_id` before stamping (one console can match several search terms)
+- Preview is the first 8 rows instead of printing every product
+- Empty collection does not rewrite `cex_products.csv`
+
+### Kept
+- Public CeX search only: `POST https://search.webuy.io/1/indexes/*/queries` (`prod_cex_uk`), no credentials
+- Console filter: category contains `console`
+- Daily keys: `scrape_date`, `scraped_at`, `run_id`
+- One history row per `(box_id, scrape_date)` when `DEDUPE_DAILY = True`
+- `price_delta` = today's `sell_price` minus the previous scrape of the same `box_id`
+
+### Unchanged
+- Django app, retailer clients, and previous changelog entries
+- `cex_collect.py` still on disk for scripted runs
+
+---
+
 ## 2026-12-25 — CeX daily snapshot collector for training
 
 Offline **Data Science Price Tracker** path for structured CeX console prices, separate from the live Django request cycle.
