@@ -4,6 +4,79 @@
 
 ---
 
+## 2027-01-01 — What is actually in the repo
+
+Checked `main` at commit `244a18d` against the docs. Four paths changed since `e071a71` (2026-12-28). Nothing else in the Django app changed in that range. This entry corrects the docs. It does not delete or restore code.
+
+### Files confirmed
+
+| Path | Status on `main` | What that means |
+|------|------------------|-----------------|
+| `Data Science Price Tracker/Webscrapping.ipynb` | Replaced in `8aa69df` (19,062 bytes, 17 cells, no saved outputs) | This is the collector. It does not import another module. |
+| `Data Science Price Tracker/cex_products.csv` | Grown in `244a18d` | History file. Same 14 columns. 1,834 rows became 2,202. 368 rows added, 0 removed. |
+| `README.md` | Edited in `65750e2`, corrected again with this entry | Must match the files that exist. |
+| `CHANGELOG.md` | Edited in `e252ea7`, extended here | Newest section stays on top. Older sections were not rewritten. |
+| `Data Science Price Tracker/cex_collect.py` | **Removed** in `fd2dc44` (2026-12-25, 259 lines) | The commit message says "deleted cex.py file". The file deleted was `cex_collect.py`, not `apps/games/clients/cex.py`. |
+| `apps/games/clients/cex.py` | Still present | Django's live CeX client. Unrelated to the notebook. |
+| `Data Science Price Tracker/Readme.rtf` | Unchanged | Personal goal notes only. |
+
+The 2027-01-01 polish note below still said `cex_collect.py` was on disk. That was wrong. It had already been deleted.
+
+### Concepts, in the order the notebook uses them
+
+**Panel, not a single time series.** A time series is one measurement over time. This file is a panel: many products (`box_id`) observed on many days (`scrape_date`). Training later asks "for this box, what happened after this day?"
+
+**`box_id` is the identity.** CeX calls it `boxId`. The same console on Monday and Thursday must share this id or you cannot compute a change. Title text is not a safe key.
+
+**`scrape_date` is the day key. `scraped_at` is the clock.** `scrape_date` is `YYYY-MM-DD` from the machine running the notebook. `scraped_at` is the full ISO time of that same run. `run_id` is an 8-character id copied onto every row of that run so you can see which rows were collected together.
+
+**Deduping is not deleting history.** Inside one run, the same `box_id` can appear in "ps4 console" and again in another term. The notebook keeps one of those. Across days, the save step keeps one row per `(box_id, scrape_date)`. A second run on the same calendar day replaces that day's row. A run on a new day adds rows. Past days stay.
+
+**`previous_price` is not our history.** It is CeX's own previous price on that listing. Our history is the earlier rows in `cex_products.csv` for the same `box_id`.
+
+**`price_delta` is a calculation, not a stored column.** Sort by `box_id`, then `scrape_date`. Subtract the previous `sell_price` from the current one. The last notebook cell does this in memory. The CSV columns are unchanged.
+
+**Soft-fail.** If CeX returns a non-200 status, the connection fails, or the body is not JSON, `search_term` returns `None` and that page stops. The script does not crash on `data`, and it does not wipe the CSV.
+
+### What the 2027-01-01 CSV append actually contains
+
+Commit `244a18d` only touched `cex_products.csv`.
+
+| Day | Rows | `run_id` |
+|-----|------|----------|
+| 2026-12-11 | 100 | blank. Use `scraped_at` |
+| 2026-12-25 | 445 | `4672e4c4` |
+| 2026-12-25 | 368 | blank `scrape_date`, timestamp still that day |
+| 2026-12-26 | 445 | `93b20e02` |
+| 2026-12-28 | 445 | `d126acf6` |
+| 2027-01-01 | 368 | `a3351e27` (the rows added in `244a18d`) |
+| blank day | 31 | both date fields empty |
+
+499 rows still have an empty `scrape_date`. That count did not change in `244a18d`.
+
+### Why training has not started
+
+For every `box_id` that appears on more than one real day, `sell_price` is the same number. **0 of 545** dated boxes have more than one sell price. A model of "will the sell price move?" would only learn "never".
+
+Two weaker labels do move, and they are not enough for the price project:
+
+- `cash_price` differs across days for 11 boxes
+- `in_stock_online` differs across days for 59 boxes
+
+Keep the daily notebook run. The first day a matched `box_id` changes `sell_price` is the first day a sell-price label exists.
+
+### Notebook sections (so a later diff is easy to check)
+
+1. Packages — `ensure_packages`
+2. Imports and the CeX, Amazon, Currys, and eBay URLs. Only CeX is called.
+3. `search_term` and `extract_product`
+4. Six search terms, 4 pages, console filter, in-run `box_id` dedupe
+5. Preview of the first 8 rows
+6. Stamp and save, `DEDUPE_DAILY = True`
+7. In-memory `price_delta`
+
+---
+
 ## 2027-01-01 — Polished CeX notebook
 
 Self-contained rewrite of [`Data Science Price Tracker/Webscrapping.ipynb`](Data%20Science%20Price%20Tracker/Webscrapping.ipynb). Same daily panel; easier to run and explain. Does not replace [`cex_collect.py`](Data%20Science%20Price%20Tracker/cex_collect.py).
@@ -25,7 +98,8 @@ Self-contained rewrite of [`Data Science Price Tracker/Webscrapping.ipynb`](Data
 
 ### Unchanged
 - Django app, retailer clients, and previous changelog entries
-- `cex_collect.py` still on disk for scripted runs
+
+Correction (see the entry above): `cex_collect.py` was already gone. Commit `fd2dc44` on 2026-12-25 deleted it. This bullet used to say it was still on disk.
 
 ---
 
